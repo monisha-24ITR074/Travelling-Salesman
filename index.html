@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Travelling Salesman - Brute Force Visualizer</title>
+
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:Arial, sans-serif;
+}
+
+body{
+    background:#000000;
+    color:white;
+    padding:20px;
+}
+
+h1{
+    text-align:center;
+    margin-bottom:20px;
+}
+
+.container{
+    max-width:1100px;
+    margin:auto;
+}
+
+.controls{
+    display:flex;
+    gap:10px;
+    justify-content:center;
+    flex-wrap:wrap;
+    margin-bottom:15px;
+}
+
+button{
+    padding:10px 18px;
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+    font-weight:bold;
+    background:#1e293b;
+    color:white;
+}
+
+button:hover{
+    background:#334155;
+}
+
+canvas{
+    display:block;
+    margin:auto;
+    background:
+    linear-gradient(#111827 1px, transparent 1px),
+    linear-gradient(90deg,#111827 1px, transparent 1px);
+    background-size:25px 25px;
+    border:2px solid #334155;
+    border-radius:12px;
+}
+
+.stats{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+    gap:10px;
+    margin-top:20px;
+}
+
+.card{
+    background:#111827;
+    padding:15px;
+    border-radius:10px;
+}
+
+.progress{
+    width:100%;
+    height:18px;
+    background:#1e293b;
+    border-radius:10px;
+    overflow:hidden;
+    margin-top:15px;
+}
+
+.bar{
+    height:100%;
+    width:0%;
+    background:#22c55e;
+}
+
+.info{
+    margin-top:20px;
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(250px,1fr));
+    gap:10px;
+}
+
+.info div{
+    background:#111827;
+    padding:15px;
+    border-radius:10px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>Travelling Salesman - Brute Force</h1>
+
+<div class="controls">
+<button onclick="runAuto()">▶ Run</button>
+<button onclick="stepRoute()">⏭ Step</button>
+<button onclick="loadDemo()">★ Demo</button>
+<button onclick="resetAll()">✕ Reset</button>
+</div>
+
+<canvas id="canvas" width="900" height="500"></canvas>
+
+<div class="progress">
+<div class="bar" id="bar"></div>
+</div>
+
+<div class="stats">
+<div class="card">Cities: <span id="cityCount">0</span></div>
+<div class="card">Checked: <span id="checked">0</span></div>
+<div class="card">Total Routes: <span id="total">0</span></div>
+<div class="card">Best Distance: <span id="best">0</span></div>
+</div>
+
+<div class="info">
+<div>
+<h3>Complexity</h3>
+<p>Brute Force checks all possible routes: (n-1)! </p>
+</div>
+
+<div>
+<h3>Use Case</h3>
+<p>Best for small city counts to guarantee shortest path.</p>
+</div>
+</div>
+
+</div>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+let cities = [];
+let labels = "ABCDEFGHI";
+let routes = [];
+let index = 0;
+let bestRoute = null;
+let bestDist = Infinity;
+let running = false;
+
+canvas.addEventListener("click", e=>{
+    if(cities.length >= 9) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+
+    cities.push({x,y,name:labels[cities.length]});
+    draw();
+    updateStats();
+});
+
+function distance(a,b){
+    return Math.hypot(a.x-b.x,a.y-b.y);
+}
+
+function routeDistance(route){
+    let sum = 0;
+    for(let i=0;i<route.length-1;i++){
+        sum += distance(route[i],route[i+1]);
+    }
+    sum += distance(route[route.length-1],route[0]);
+    return sum;
+}
+
+function permutations(arr){
+    if(arr.length==1) return [arr];
+
+    let result = [];
+
+    for(let i=0;i<arr.length;i++){
+        let current = arr[i];
+        let remaining = arr.slice(0,i).concat(arr.slice(i+1));
+        let perms = permutations(remaining);
+
+        for(let p of perms){
+            result.push([current,...p]);
+        }
+    }
+    return result;
+}
+
+function generateRoutes(){
+    if(cities.length < 2) return;
+
+    let start = cities[0];
+    let others = cities.slice(1);
+
+    let perms = permutations(others);
+    routes = perms.map(p=>[start,...p]);
+    index = 0;
+    bestDist = Infinity;
+    bestRoute = null;
+
+    document.getElementById("total").innerText = routes.length;
+}
+
+function stepRoute(){
+    if(routes.length==0) generateRoutes();
+    if(index >= routes.length) return;
+
+    let current = routes[index];
+    let dist = routeDistance(current);
+
+    if(dist < bestDist){
+        bestDist = dist;
+        bestRoute = current;
+    }
+
+    index++;
+    draw(current);
+    updateStats();
+}
+
+function runAuto(){
+    if(running) return;
+    if(routes.length==0) generateRoutes();
+
+    running = true;
+
+    let timer = setInterval(()=>{
+        if(index >= routes.length){
+            clearInterval(timer);
+            running = false;
+            draw();
+            return;
+        }
+        stepRoute();
+    },300);
+}
+
+function draw(currentRoute=null){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    if(bestRoute){
+        drawLine(bestRoute,"#22c55e",3,false);
+    }
+
+    if(currentRoute){
+        drawLine(currentRoute,"orange",2,true);
+    }
+
+    for(let c of cities){
+        ctx.beginPath();
+        ctx.arc(c.x,c.y,8,0,Math.PI*2);
+        ctx.fillStyle="#38bdf8";
+        ctx.fill();
+
+        ctx.fillStyle="white";
+        ctx.fillText(c.name,c.x+10,c.y-10);
+    }
+}
+
+function drawLine(route,color,width,dash){
+    ctx.beginPath();
+    ctx.setLineDash(dash?[8,6]:[]);
+    ctx.strokeStyle=color;
+    ctx.lineWidth=width;
+
+    ctx.moveTo(route[0].x,route[0].y);
+
+    for(let i=1;i<route.length;i++){
+        ctx.lineTo(route[i].x,route[i].y);
+    }
+
+    ctx.lineTo(route[0].x,route[0].y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+}
+
+function updateStats(){
+    document.getElementById("cityCount").innerText = cities.length;
+    document.getElementById("checked").innerText = index;
+    document.getElementById("best").innerText =
+        bestDist==Infinity ? 0 : bestDist.toFixed(2);
+
+    let total = routes.length || 1;
+    let percent = (index/total)*100;
+    document.getElementById("bar").style.width = percent+"%";
+}
+
+function resetAll(){
+    cities=[];
+    routes=[];
+    index=0;
+    bestRoute=null;
+    bestDist=Infinity;
+    draw();
+    updateStats();
+    document.getElementById("total").innerText=0;
+}
+
+function loadDemo(){
+    resetAll();
+
+    cities = [
+        {x:120,y:120,name:"A"},
+        {x:300,y:80,name:"B"},
+        {x:500,y:150,name:"C"},
+        {x:700,y:120,name:"D"},
+        {x:650,y:350,name:"E"},
+        {x:250,y:350,name:"F"}
+    ];
+
+    draw();
+    updateStats();
+    generateRoutes();
+}
+</script>
+
+</body>
+</html>
